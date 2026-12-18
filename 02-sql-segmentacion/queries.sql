@@ -19,8 +19,8 @@ FROM (
         ROW_NUMBER() OVER (PARTITION BY s.SubscriberKey ORDER BY s.JoinDate DESC) AS rn
     FROM Loyalty_Members_Staging s
     WHERE s.SubscriberKey IS NOT NULL
-      AND s.Email LIKE '%_@_%._%'
-      AND s.Email NOT LIKE '% %'
+      AND LTRIM(RTRIM(s.Email)) LIKE '%_@_%._%'      -- validar DESPUÉS de quitar espacios
+      AND LTRIM(RTRIM(s.Email)) NOT LIKE '% %'
       AND s.OptIn = 1
       AND UPPER(s.Market) IN ('US', 'ES', 'CR')
 ) x
@@ -53,13 +53,13 @@ GROUP BY m.SubscriberKey, m.Email, m.FirstName, m.Market
 SELECT s.SubscriberKey, s.Email, s.Market,
     CASE
         WHEN s.SubscriberKey IS NULL                 THEN 'Missing SubscriberKey'
-        WHEN s.Email NOT LIKE '%_@_%._%'             THEN 'Invalid email'
+        WHEN LTRIM(RTRIM(s.Email)) NOT LIKE '%_@_%._%' THEN 'Invalid email'
         WHEN s.OptIn <> 1 OR s.OptIn IS NULL         THEN 'No consent'
         WHEN UPPER(s.Market) NOT IN ('US','ES','CR') THEN 'Unknown market'
     END AS Reason
 FROM Loyalty_Members_Staging s
 WHERE s.SubscriberKey IS NULL
-   OR s.Email NOT LIKE '%_@_%._%'
+   OR LTRIM(RTRIM(s.Email)) NOT LIKE '%_@_%._%'
    OR s.OptIn <> 1 OR s.OptIn IS NULL
    OR UPPER(s.Market) NOT IN ('US','ES','CR')
 

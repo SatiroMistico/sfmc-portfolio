@@ -16,4 +16,9 @@ End-to-end **Salesforce Marketing Cloud** practice case for a fictional global c
 | SSJS CloudPage: preference center with upsert and error logging | [`05-ssjs-centro-preferencias`](05-ssjs-centro-preferencias/cloudpage.html) |
 | QA test plan and incident runbook | [`06-qa-e-incidencias`](06-qa-e-incidencias/) |
 
+## Run the local demo
+
+`python3 demo/run_demo.py` simulates the case with sample data (SQLite for the Data Extensions and queries, the AMPscript logic per
+test case, the journey paths and the preference center) and opens an HTML report. Standard library only.
+
 **Author:** Alejandro Chacón Gómez · Systems Engineer (Costa Rica)

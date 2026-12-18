@@ -1,0 +1,63 @@
+<script runat="server">
+/* =====================================================================
+   Northwind Coffee: centro de preferencias (CloudPage) con SSJS
+   - Identifica al suscriptor por el enlace del email (no por la URL: evita que alguien cambie el ID)
+   - Lee y guarda las preferencias con upsert, maneja errores
+   ===================================================================== */
+Platform.Load("Core", "1.1.1");
+
+var subKey = Attribute.GetValue("_subscriberkey"); // viene del enlace CloudPagesURL del email
+var saved = false, error = "";
+var prefs = { Promotions: true, Products: true, Rewards: true };
+
+try {
+  if (!subKey) throw "Missing subscriber";
+
+  if (Request.Method == "POST") {
+    var promo   = Request.GetFormField("promotions") == "on";
+    var prod    = Request.GetFormField("products") == "on";
+    var rewards = Request.GetFormField("rewards") == "on";
+
+    Platform.Function.UpsertData(
+      "Preferences",
+      ["SubscriberKey"], [subKey],
+      ["Promotions", "Products", "Rewards", "UpdatedAt"],
+      [promo, prod, rewards, Platform.Function.Now()]
+    );
+    prefs = { Promotions: promo, Products: prod, Rewards: rewards };
+    saved = true;
+  } else {
+    var rows = DataExtension.Init("Preferences").Rows.Lookup(["SubscriberKey"], [subKey]);
+    if (rows && rows.length > 0) {
+      prefs.Promotions = rows[0].Promotions == "True";
+      prefs.Products   = rows[0].Products == "True";
+      prefs.Rewards    = rows[0].Rewards == "True";
+    }
+  }
+} catch (e) {
+  error = "We couldn't load your preferences. Please try again later.";
+  // Registro técnico para soporte (no se muestra al usuario)
+  Platform.Function.InsertData("Error_Log", ["Page", "SubscriberKey", "Message", "CreatedAt"],
+                               ["PreferenceCenter", subKey || "", Stringify(e), Platform.Function.Now()]);
+}
+
+Variable.SetValue("@saved", saved ? "1" : "0");
+Variable.SetValue("@error", error);
+Variable.SetValue("@p1", prefs.Promotions ? "checked" : "");
+Variable.SetValue("@p2", prefs.Products ? "checked" : "");
+Variable.SetValue("@p3", prefs.Rewards ? "checked" : "");
+</script>
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; max-width: 480px; margin: 40px auto;">
+  <h2>Your email preferences</h2>
+  %%[ IF @saved == "1" THEN ]%%<p style="color:green;">Saved. Thank you!</p>%%[ ENDIF ]%%
+  %%[ IF NOT EMPTY(@error) THEN ]%%<p style="color:#c00;">%%=v(@error)=%%</p>%%[ ENDIF ]%%
+  <form method="post" action="%%=RequestParameter('PAGEURL')=%%">
+    <label><input type="checkbox" name="promotions" %%=v(@p1)=%%> Promotions</label><br>
+    <label><input type="checkbox" name="products" %%=v(@p2)=%%> Product news</label><br>
+    <label><input type="checkbox" name="rewards" %%=v(@p3)=%%> Rewards</label><br><br>
+    <button type="submit">Save</button>
+  </form>
+</body>
+</html>

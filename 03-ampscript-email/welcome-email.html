@@ -1,0 +1,76 @@
+%%[
+/* =====================================================================
+   Northwind Coffee: email de bienvenida localizado con cupón único
+   - Idioma y moneda por mercado (Lookup a Content_By_Market)
+   - Cupón único con ClaimRow (no se repite aunque se reenvíe)
+   - Valores por defecto si faltan datos
+   ===================================================================== */
+
+SET @subKey  = _subscriberkey
+SET @market  = AttributeValue("Market")
+SET @name    = AttributeValue("FirstName")
+
+IF EMPTY(@market) THEN SET @market = "US" ENDIF
+
+/* Contenido por mercado */
+SET @greeting = Lookup("Content_By_Market", "Greeting", "Market", @market)
+SET @cta      = Lookup("Content_By_Market", "CTA_Text", "Market", @market)
+SET @lang     = Lookup("Content_By_Market", "Lang",     "Market", @market)
+
+IF EMPTY(@greeting) THEN
+  SET @greeting = "Welcome"
+  SET @cta = "Discover your rewards"
+  SET @lang = "en"
+ENDIF
+
+IF EMPTY(@name) THEN
+  SET @name = IIF(@lang == "es", "amigo", "there")
+ENDIF
+
+/* Cupón único: reserva una fila libre del pool de SU mercado (Coupon_Pool_US / _ES / _CR).
+   ClaimRow busca primero una fila ya reclamada con este SubscriberKey (reenvío = mismo cupón);
+   si no hay, marca IsClaimed en una libre y le escribe el SubscriberKey.
+   ClaimedDate se llena solo: campo con valor por defecto "fecha actual" en la DE. */
+SET @couponRow = ClaimRow(Concat("Coupon_Pool_", @market), "IsClaimed",
+                          "SubscriberKey", @subKey)
+
+IF EMPTY(@couponRow) THEN
+  /* Pool agotado: no romper el envío, mostrar mensaje alternativo */
+  SET @coupon = ""
+ELSE
+  SET @coupon = Field(@couponRow, "CouponCode")
+ENDIF
+
+/* Enlace con seguimiento por mercado */
+SET @url = Concat("https://example.com/", Lowercase(@market), "/rewards?src=welcome")
+]%%
+<!DOCTYPE html>
+<html lang="%%=v(@lang)=%%">
+<body style="font-family: Arial, sans-serif; color:#222;">
+  <h1>%%=v(@greeting)=%%, %%=ProperCase(@name)=%%!</h1>
+
+  %%[ IF @lang == "es" THEN ]%%
+    <p>Gracias por unirte a Northwind Rewards.</p>
+  %%[ ELSE ]%%
+    <p>Thanks for joining Northwind Rewards.</p>
+  %%[ ENDIF ]%%
+
+  %%[ IF NOT EMPTY(@coupon) THEN ]%%
+    <p style="font-size:20px;">
+      %%=IIF(@lang == "es", "Tu cupón:", "Your coupon:")=%% <b>%%=v(@coupon)=%%</b>
+    </p>
+  %%[ ELSE ]%%
+    <p>%%=IIF(@lang == "es", "Tu regalo de bienvenida te espera en la app.", "Your welcome gift is waiting in the app.")=%%</p>
+  %%[ ENDIF ]%%
+
+  <p><a href="%%=RedirectTo(@url)=%%" alias="welcome_cta">%%=v(@cta)=%%</a></p>
+
+  <p style="font-size:12px;color:#888;">
+    <a href="%%=RedirectTo(CloudPagesURL(123))=%%" alias="preferences">
+      %%=IIF(@lang == "es", "Elegí qué emails recibir", "Choose which emails you get")=%%
+    </a>
+  </p>
+</body>
+</html>
+
+<!-- CloudPagesURL(123): 123 es el ID de la CloudPage del centro de preferencias. -->
